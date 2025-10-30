@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { bookingsAPI, promoAPI } from '@/lib/api';
 import Loading from '@/components/Loading';
+import Navbar from '@/components/Navbar';
 
 export default function Checkout() {
   const router = useRouter();
@@ -13,11 +14,12 @@ export default function Checkout() {
   const [promoApplied, setPromoApplied] = useState(false);
   const [discount, setDiscount] = useState(0);
   const [promoError, setPromoError] = useState('');
+  const [agreeTerms, setAgreeTerms] = useState(false);
   
   const [formData, setFormData] = useState({
     name: '',
     email: '',
-    phone: ''
+    phone: '9999999999'
   });
   
   const [errors, setErrors] = useState<any>({});
@@ -44,10 +46,8 @@ export default function Checkout() {
       newErrors.email = 'Invalid email format';
     }
     
-    if (!formData.phone.trim()) {
-      newErrors.phone = 'Phone is required';
-    } else if (!/^\d{10}$/.test(formData.phone.replace(/[^0-9]/g, ''))) {
-      newErrors.phone = 'Phone must be 10 digits';
+    if (!agreeTerms) {
+      newErrors.terms = 'You must agree to terms and conditions';
     }
     
     setErrors(newErrors);
@@ -75,10 +75,11 @@ export default function Checkout() {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     
     if (!validateForm()) {
+      alert('Please fill all required fields and agree to terms');
       return;
     }
     
@@ -120,140 +121,164 @@ export default function Checkout() {
     return <Loading />;
   }
 
-  const totalAmount = checkoutData.price * checkoutData.numberOfPeople;
-  const finalAmount = totalAmount - discount;
+  const subtotal = checkoutData.price * checkoutData.numberOfPeople;
+  const taxes = Math.round(subtotal * 0.05);
+  const total = subtotal + taxes - discount;
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="bg-white shadow-sm border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <h1 className="text-2xl font-bold text-gray-900">Checkout</h1>
-        </div>
-      </header>
+      <Navbar />
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Form */}
-          <div className="lg:col-span-2">
-            <form onSubmit={handleSubmit} className="card p-6 space-y-6">
-              <h2 className="text-2xl font-bold text-gray-900">Your Information</h2>
-              
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Full Name *</label>
-                <input
-                  type="text"
-                  value={formData.name}
-                  onChange={(e) => setFormData({...formData, name: e.target.value})}
-                  className={`input-field ${errors.name ? 'border-red-500' : ''}`}
-                  placeholder="John Doe"
-                />
-                {errors.name && <p className="text-red-600 text-sm mt-1">{errors.name}</p>}
-              </div>
-              
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Email Address *</label>
-                <input
-                  type="email"
-                  value={formData.email}
-                  onChange={(e) => setFormData({...formData, email: e.target.value})}
-                  className={`input-field ${errors.email ? 'border-red-500' : ''}`}
-                  placeholder="john@example.com"
-                />
-                {errors.email && <p className="text-red-600 text-sm mt-1">{errors.email}</p>}
-              </div>
-              
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Phone Number *</label>
-                <input
-                  type="tel"
-                  value={formData.phone}
-                  onChange={(e) => setFormData({...formData, phone: e.target.value})}
-                  className={`input-field ${errors.phone ? 'border-red-500' : ''}`}
-                  placeholder="+91 9876543210"
-                />
-                {errors.phone && <p className="text-red-600 text-sm mt-1">{errors.phone}</p>}
-              </div>
-              
-              <div className="pt-4">
-                <button type="submit" disabled={loading} className="btn-primary w-full">
-                  {loading ? 'Processing...' : 'Complete Booking'}
-                </button>
-              </div>
-            </form>
-          </div>
+      {/* Main Content */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        {/* Back Button */}
+        <button 
+          onClick={() => router.back()} 
+          className="flex items-center gap-1 text-gray-700 mb-6 hover:text-gray-900"
+        >
+          <span>←</span> Checkout
+        </button>
 
-          {/* Order Summary */}
-          <div className="lg:col-span-1">
-            <div className="card p-6 space-y-4 sticky top-8">
-              <h2 className="text-xl font-bold text-gray-900">Order Summary</h2>
-              
-              <div className="border-t pt-4">
-                <h3 className="font-semibold text-gray-900 mb-2">{checkoutData.experienceTitle}</h3>
-                <p className="text-sm text-gray-600">📅 {checkoutData.slotDate}</p>
-                <p className="text-sm text-gray-600">🕐 {checkoutData.slotTime}</p>
-                <p className="text-sm text-gray-600">👥 {checkoutData.numberOfPeople} {checkoutData.numberOfPeople === 1 ? 'person' : 'people'}</p>
-              </div>
-              
-              <div className="border-t pt-4 space-y-3">
-                <div className="flex justify-between">
-                  <span className="text-gray-700">Subtotal</span>
-                  <span className="font-medium">₹{totalAmount}</span>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left Column - Form */}
+          <div className="lg:col-span-2 space-y-4">
+            <form onSubmit={handleSubmit}>
+              {/* Name and Email - Side by Side */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                {/* Full Name */}
+                <div>
+                  <label className="block text-xs text-gray-500 mb-1">Full name</label>
+                  <input
+                    type="text"
+                    value={formData.name}
+                    onChange={(e) => setFormData({...formData, name: e.target.value})}
+                    className="w-full px-4 py-3 bg-gray-200 rounded-lg text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-yellow-400"
+                    placeholder="John Doe"
+                  />
+                  {errors.name && <p className="text-red-600 text-xs mt-1">{errors.name}</p>}
                 </div>
-                
-                {promoApplied && discount > 0 && (
-                  <div className="flex justify-between text-green-600">
-                    <span>Discount ({promoCode})</span>
-                    <span>-₹{discount}</span>
-                  </div>
-                )}
-                
-                <div className="border-t pt-3 flex justify-between text-lg font-bold">
-                  <span>Total</span>
-                  <span>₹{finalAmount}</span>
+
+                {/* Email */}
+                <div>
+                  <label className="block text-xs text-gray-500 mb-1">Email</label>
+                  <input
+                    type="email"
+                    value={formData.email}
+                    onChange={(e) => setFormData({...formData, email: e.target.value})}
+                    className="w-full px-4 py-3 bg-gray-200 rounded-lg text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-yellow-400"
+                    placeholder="test@test.com"
+                  />
+                  {errors.email && <p className="text-red-600 text-xs mt-1">{errors.email}</p>}
                 </div>
               </div>
-              
-              <div className="border-t pt-4">
-                <label className="block text-sm font-medium text-gray-700 mb-2">Promo Code</label>
+
+              {/* Phone - Hidden field with default value */}
+              <input
+                type="hidden"
+                value={formData.phone || '9999999999'}
+                onChange={(e) => setFormData({...formData, phone: e.target.value})}
+              />
+
+              {/* Promo Code */}
+              <div className="mb-4">
+                <label className="block text-xs text-gray-500 mb-1">Promo code</label>
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={promoCode}
                     onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                    className="input-field flex-1"
-                    placeholder="SAVE10"
+                    className="flex-1 px-4 py-3 bg-gray-200 rounded-lg text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-yellow-400"
+                    placeholder=""
                     disabled={promoApplied}
                   />
                   <button
                     type="button"
                     onClick={handleApplyPromo}
                     disabled={promoApplied}
-                    className={`px-4 py-2 rounded-lg font-medium ${
+                    className={`px-6 py-3 rounded-lg font-medium text-white ${
                       promoApplied
-                        ? 'bg-green-600 text-white cursor-not-allowed'
-                        : 'bg-blue-600 text-white hover:bg-blue-700'
+                        ? 'bg-green-600 cursor-not-allowed'
+                        : 'bg-black hover:bg-gray-800'
                     }`}
                   >
                     {promoApplied ? '✓ Applied' : 'Apply'}
                   </button>
                 </div>
-                {promoError && <p className="text-red-600 text-sm mt-1">{promoError}</p>}
-                {promoApplied && <p className="text-green-600 text-sm mt-1">Promo code applied successfully!</p>}
-                
-                <div className="mt-4 text-sm text-gray-600">
-                  <p className="font-medium mb-1">Available promo codes:</p>
-                  <ul className="space-y-1">
-                    <li>• SAVE10 - 10% off</li>
-                    <li>• FLAT100 - ₹100 off</li>
-                    <li>• WELCOME20 - 20% off</li>
-                    <li>• SUMMER15 - 15% off</li>
-                  </ul>
+                {promoError && <p className="text-red-600 text-xs mt-1">{promoError}</p>}
+                {promoApplied && <p className="text-green-600 text-xs mt-1">Promo code applied!</p>}
+              </div>
+
+              {/* Terms Checkbox */}
+              <div className="flex items-start gap-2 mb-4">
+                <input
+                  type="checkbox"
+                  id="terms"
+                  checked={agreeTerms}
+                  onChange={(e) => setAgreeTerms(e.target.checked)}
+                  className="mt-1 w-4 h-4 accent-black"
+                />
+                <label htmlFor="terms" className="text-xs text-gray-600">
+                  I agree to the terms and safety policy
+                </label>
+              </div>
+              {errors.terms && <p className="text-red-600 text-xs mb-4">{errors.terms}</p>}
+            </form>
+          </div>
+
+          {/* Right Column - Summary Card */}
+          <div className="lg:col-span-1">
+            <div className="bg-white rounded-lg shadow-sm p-6">
+              {/* Experience Info */}
+              <div className="space-y-2 mb-6">
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-600">Experience</span>
+                  <span className="font-medium text-gray-900">{checkoutData.experienceTitle}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-600">Date</span>
+                  <span className="font-medium text-gray-900">{checkoutData.slotDate}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-600">Time</span>
+                  <span className="font-medium text-gray-900">{checkoutData.slotTime}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-600">Qty</span>
+                  <span className="font-medium text-gray-900">{checkoutData.numberOfPeople}</span>
                 </div>
               </div>
+
+              {/* Price Breakdown */}
+              <div className="space-y-2 mb-6 pb-4 border-b">
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-600">Subtotal</span>
+                  <span className="font-medium text-gray-900">₹{subtotal}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-600">Taxes</span>
+                  <span className="font-medium text-gray-900">₹{taxes}</span>
+                </div>
+              </div>
+
+              {/* Total */}
+              <div className="flex justify-between text-lg font-bold mb-6">
+                <span>Total</span>
+                <span>₹{total}</span>
+              </div>
+
+              {/* Pay Button */}
+              <button
+                onClick={() => handleSubmit()}
+                disabled={loading}
+                type="button"
+                className="w-full bg-yellow-400 text-black py-3 rounded-lg font-semibold hover:bg-yellow-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {loading ? 'Processing...' : 'Pay and Confirm'}
+              </button>
             </div>
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

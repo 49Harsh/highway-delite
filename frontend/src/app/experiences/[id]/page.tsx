@@ -6,230 +6,255 @@ import Image from 'next/image';
 import { experiencesAPI } from '@/lib/api';
 import { Experience, Slot } from '@/types';
 import Loading from '@/components/Loading';
-import ErrorMessage from '@/components/ErrorMessage';
+import Navbar from '@/components/Navbar';
 
 export default function ExperienceDetails({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
   const resolvedParams = use(params);
   const [experience, setExperience] = useState<Experience | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
-  const [numberOfPeople, setNumberOfPeople] = useState(1);
+  const [quantity, setQuantity] = useState(1);
 
   useEffect(() => {
     fetchExperience();
-  }, [resolvedParams.id]);
+  }, []);
 
   const fetchExperience = async () => {
     try {
-      setLoading(true);
-      setError('');
       const response = await experiencesAPI.getById(resolvedParams.id);
       setExperience(response.data.data);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to fetch experience details');
+      // Auto-select first available slot
+      if (response.data.data.slots.length > 0) {
+        setSelectedSlot(response.data.data.slots[0]);
+      }
+    } catch (err) {
+      console.error(err);
     } finally {
       setLoading(false);
     }
   };
 
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-  };
-
-  const handleBookNow = () => {
+  const handleConfirm = () => {
     if (!selectedSlot) {
-      alert('Please select a time slot');
+      alert('Please select a date and time');
       return;
     }
-    if (numberOfPeople < 1 || numberOfPeople > selectedSlot.availableSpots) {
-      alert(`Please select between 1 and ${selectedSlot.availableSpots} people`);
-      return;
-    }
-    
-    // Navigate to checkout with state
+
     const checkoutData = {
       experienceId: resolvedParams.id,
       slotId: selectedSlot._id,
-      numberOfPeople,
+      numberOfPeople: quantity,
       experienceTitle: experience?.title,
-      slotDate: formatDate(selectedSlot.date),
+      slotDate: formatDateShort(selectedSlot.date),
       slotTime: `${selectedSlot.startTime} - ${selectedSlot.endTime}`,
       price: selectedSlot.price
     };
-    
+
     sessionStorage.setItem('checkoutData', JSON.stringify(checkoutData));
     router.push('/checkout');
   };
 
   if (loading) return <Loading />;
-  if (error) return <div className="max-w-7xl mx-auto px-4 py-8"><ErrorMessage message={error} /></div>;
-  if (!experience) return <div className="max-w-7xl mx-auto px-4 py-8"><ErrorMessage message="Experience not found" /></div>;
+  if (!experience) return <div>Not found</div>;
+
+  const subtotal = (selectedSlot?.price || experience.basePrice) * quantity;
+  const taxes = Math.round(subtotal * 0.05);
+  const total = subtotal + taxes;
+
+  const formatDateShort = (dateString: string) => {
+    const date = new Date(dateString);
+    const month = date.toLocaleDateString('en-US', { month: 'short' });
+    const day = date.getDate();
+    return `${month} ${day}`;
+  };
+
+  // Get unique dates from slots
+  const uniqueDates = [...new Map(
+    experience.slots.map(slot => [new Date(slot.date).toDateString(), slot])
+  ).values()].slice(0, 5);
+
+  // Get slots for selected date
+  const selectedDateStr = selectedSlot ? new Date(selectedSlot.date).toDateString() : '';
+  const slotsForSelectedDate = experience.slots.filter(
+    slot => new Date(slot.date).toDateString() === selectedDateStr
+  );
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="bg-white shadow-sm border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <button onClick={() => router.push('/')} className="text-blue-600 hover:text-blue-700 font-medium">
-            ← Back to Experiences
-          </button>
-        </div>
-      </header>
+      <Navbar />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Image Gallery */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-8">
-          <div className="relative h-96 rounded-xl overflow-hidden">
-            <Image src={experience.image} alt={experience.title} fill className="object-cover" />
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            {experience.images.slice(1, 5).map((img, idx) => (
-              <div key={idx} className="relative h-44 rounded-xl overflow-hidden">
-                <Image src={img} alt={`${experience.title} ${idx + 1}`} fill className="object-cover" />
+      {/* Main Content */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        {/* Back Button */}
+        <button 
+          onClick={() => router.back()} 
+          className="flex items-center gap-1 text-gray-700 mb-6 hover:text-gray-900"
+        >
+          <span>←</span> Details
+        </button>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left Column - Image and Details */}
+          <div className="lg:col-span-2">
+            {/* Main Image */}
+            <div className="relative h-80 rounded-lg overflow-hidden mb-6">
+              <Image 
+                src={experience.image} 
+                alt={experience.title} 
+                fill 
+                className="object-cover"
+                priority
+              />
+            </div>
+
+            {/* Title */}
+            <h1 className="text-3xl font-bold text-gray-900 mb-4">
+              {experience.title}
+            </h1>
+
+            {/* Description */}
+            <p className="text-gray-600 text-sm mb-6 leading-relaxed">
+              {experience.description}
+            </p>
+
+            {/* Choose date */}
+            <div className="mb-6">
+              <h3 className="text-base font-semibold mb-3">Choose date</h3>
+              <div className="flex flex-wrap gap-2">
+                {uniqueDates.map((slot, idx) => {
+                  const dateStr = new Date(slot.date).toDateString();
+                  const isSelected = selectedSlot && new Date(selectedSlot.date).toDateString() === dateStr;
+                  
+                  return (
+                    <button
+                      key={idx}
+                      onClick={() => setSelectedSlot(slot)}
+                      className={`px-4 py-2 rounded-md border text-sm font-medium transition-colors ${
+                        isSelected
+                          ? 'bg-yellow-400 border-yellow-400 text-black'
+                          : 'bg-white border-gray-300 text-gray-700 hover:border-gray-400'
+                      }`}
+                    >
+                      {formatDateShort(slot.date)}
+                    </button>
+                  );
+                })}
               </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Main Content */}
-          <div className="lg:col-span-2 space-y-6">
-            <div>
-              <div className="flex items-center gap-3 mb-4">
-                <span className="px-3 py-1 bg-blue-100 text-blue-700 text-sm font-medium rounded-full">
-                  {experience.category}
-                </span>
-                <span className="text-gray-600">📍 {experience.location}</span>
-                <span className="text-gray-600">⏱️ {experience.duration}</span>
-              </div>
-              
-              <h1 className="text-4xl font-bold text-gray-900 mb-4">{experience.title}</h1>
-              
-              <div className="flex items-center gap-4 mb-6">
-                <div className="flex items-center gap-2">
-                  <span className="text-yellow-500 text-xl">⭐</span>
-                  <span className="font-semibold text-lg">{experience.rating}</span>
-                  <span className="text-gray-600">({experience.reviewCount} reviews)</span>
-                </div>
-              </div>
-              
-              <p className="text-gray-700 text-lg leading-relaxed">{experience.description}</p>
             </div>
 
-            <div className="card p-6">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4">Highlights</h2>
-              <ul className="space-y-2">
-                {experience.highlights.map((highlight, idx) => (
-                  <li key={idx} className="flex items-start gap-3">
-                    <span className="text-green-600 mt-1">✓</span>
-                    <span className="text-gray-700">{highlight}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="card p-6">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4">What's Included</h2>
-              <ul className="space-y-2">
-                {experience.included.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-3">
-                    <span className="text-blue-600 mt-1">•</span>
-                    <span className="text-gray-700">{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="card p-6">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4">Requirements</h2>
-              <ul className="space-y-2">
-                {experience.requirements.map((req, idx) => (
-                  <li key={idx} className="flex items-start gap-3">
-                    <span className="text-orange-600 mt-1">!</span>
-                    <span className="text-gray-700">{req}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          {/* Booking Sidebar */}
-          <div className="lg:col-span-1">
-            <div className="card p-6 sticky top-8">
+            {/* Choose time */}
+            {selectedSlot && (
               <div className="mb-6">
-                <span className="text-gray-600">Starting from</span>
-                <p className="text-3xl font-bold text-gray-900">₹{experience.basePrice}</p>
-                <span className="text-gray-600 text-sm">per person</span>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-3">Select Date & Time</label>
-                  {experience.slots.length === 0 ? (
-                    <p className="text-red-600">No slots available</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {experience.slots.map((slot) => (
-                        <button
-                          key={slot._id}
-                          onClick={() => setSelectedSlot(slot)}
-                          disabled={slot.availableSpots === 0}
-                          className={`w-full text-left p-4 rounded-lg border-2 transition-all ${
-                            selectedSlot?._id === slot._id
-                              ? 'border-blue-600 bg-blue-50'
-                              : slot.availableSpots === 0
-                              ? 'border-gray-200 bg-gray-100 cursor-not-allowed'
-                              : 'border-gray-200 hover:border-blue-300'
-                          }`}
-                        >
-                          <p className="font-medium text-gray-900">{formatDate(slot.date)}</p>
-                          <p className="text-sm text-gray-600">{slot.startTime} - {slot.endTime}</p>
-                          <p className="text-sm text-gray-600 mt-1">
-                            {slot.availableSpots === 0 ? (
-                              <span className="text-red-600 font-medium">Sold Out</span>
-                            ) : (
-                              `${slot.availableSpots} spots available`
-                            )}
-                          </p>
-                          <p className="text-lg font-bold text-gray-900 mt-2">₹{slot.price}</p>
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                <h3 className="text-base font-semibold mb-3">Choose time</h3>
+                <div className="flex flex-wrap gap-2">
+                  {slotsForSelectedDate.map((slot) => {
+                    const isSelected = selectedSlot._id === slot._id;
+                    const isSoldOut = slot.availableSpots === 0;
+                    const isLowStock = slot.availableSpots > 0 && slot.availableSpots < 5;
+                    
+                    return (
+                      <button
+                        key={slot._id}
+                        onClick={() => !isSoldOut && setSelectedSlot(slot)}
+                        disabled={isSoldOut}
+                        className={`px-4 py-2 rounded-md border text-sm transition-colors ${
+                          isSelected
+                            ? 'bg-yellow-400 border-yellow-400 text-black font-medium'
+                            : isSoldOut
+                            ? 'bg-gray-200 border-gray-300 text-gray-500 cursor-not-allowed'
+                            : 'bg-white border-gray-300 text-gray-700 hover:border-gray-400'
+                        }`}
+                      >
+                        <div>{slot.startTime}</div>
+                        {isSoldOut && (
+                          <div className="text-xs text-red-600">Sold out</div>
+                        )}
+                        {isLowStock && !isSelected && (
+                          <div className="text-xs text-red-600">{slot.availableSpots} left</div>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
+                <p className="text-xs text-gray-500 mt-2">
+                  All times are in IST (GMT +5:30)
+                </p>
+              </div>
+            )}
 
-                {selectedSlot && (
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Number of People</label>
-                    <input
-                      type="number"
-                      min="1"
-                      max={selectedSlot.availableSpots}
-                      value={numberOfPeople}
-                      onChange={(e) => setNumberOfPeople(parseInt(e.target.value))}
-                      className="input-field"
-                    />
-                    <p className="text-sm text-gray-600 mt-2">
-                      Total: ₹{selectedSlot.price * numberOfPeople}
-                    </p>
-                  </div>
-                )}
-
-                <button
-                  onClick={handleBookNow}
-                  disabled={!selectedSlot}
-                  className="btn-primary w-full"
-                >
-                  Book Now
-                </button>
+            {/* About */}
+            <div className="mb-6">
+              <h3 className="text-base font-semibold mb-3">About</h3>
+              <div className="bg-[#EFEFEF] p-4 rounded-md">
+                <p className="text-sm text-gray-800">
+                  {experience.highlights.join('. ')}
+                </p>
               </div>
             </div>
           </div>
+
+          {/* Right Column - Price Card */}
+          <div className="lg:col-span-1">
+            <div className="bg-[#EFEFEF] rounded-lg shadow-sm p-6 sticky top-6">
+              {/* Price */}
+              <div className="flex justify-between items-start mb-4">
+                <span className="text-sm text-gray-600">Starts at</span>
+                <div className="text-right">
+                  <div className="text-2xl font-bold text-gray-900">₹{subtotal}</div>
+                </div>
+              </div>
+
+              {/* Quantity */}
+              <div className="flex justify-between items-center mb-6 pb-4 border-b">
+                <span className="text-sm text-gray-600">Quantity</span>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                    className="w-8 h-8 flex items-center justify-center border border-gray-300 rounded hover:bg-gray-50"
+                  >
+                    −
+                  </button>
+                  <span className="text-base font-medium w-8 text-center">{quantity}</span>
+                  <button
+                    onClick={() => {
+                      const maxQty = selectedSlot?.availableSpots || 10;
+                      setQuantity(Math.min(maxQty, quantity + 1));
+                    }}
+                    className="w-8 h-8 flex items-center justify-center border border-gray-300 rounded hover:bg-gray-50"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              {/* Price Breakdown */}
+              <div className="space-y-3 mb-6">
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-600">Subtotal</span>
+                  <span className="font-medium text-gray-900">₹{subtotal}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-600">Taxes</span>
+                  <span className="font-medium text-gray-900">₹{taxes}</span>
+                </div>
+                <div className="flex justify-between text-lg font-bold border-t pt-3">
+                  <span>Total</span>
+                  <span>₹{total}</span>
+                </div>
+              </div>
+
+              {/* Confirm Button */}
+              <button
+                onClick={handleConfirm}
+                className="w-full bg-gray-300 text-gray-700 py-3 rounded-lg font-semibold hover:bg-yellow-400 transition-colors"
+              >
+                Confirm
+              </button>
+            </div>
+          </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }
